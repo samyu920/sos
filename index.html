@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Emergency SOS</title>
+<style>
+body { font-family: Arial; text-align:center; background:#111; color:white; margin:0; }
+.container { max-width:400px; margin:auto; padding:20px; }
+input, textarea { width:100%; padding:10px; margin-bottom:10px; border-radius:8px; border:none; }
+button { padding:15px 30px; font-size:18px; border:none; border-radius:12px; cursor:pointer; background:red; color:white; margin-top:5px; }
+button:hover { background:darkred; }
+#output { margin-top:20px; word-wrap:break-word; font-size:16px; }
+ul { text-align:left; padding-left:20px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Registration/Login -->
+  <div id="registerDiv">
+    <h1>🚨 Emergency SOS</h1>
+    <input type="text" id="username" placeholder="Your Name" required>
+    <textarea id="contacts" placeholder="Contacts (one per line, e.g., 9123456789)" rows="4" required></textarea>
+    <button id="registerBtn">Register</button>
+  </div>
+
+  <!-- SOS Page -->
+  <div id="sosDiv" style="display:none;">
+    <h1>🚨 Emergency SOS</h1>
+    <h3 id="welcomeMsg"></h3>
+    <ul id="contactsList"></ul>
+    <button id="sosBtn">Send SOS</button><br>
+    <button id="logoutBtn" style="background:#555">Logout</button>
+    <div id="output"></div>
+  </div>
+
+</div>
+
+<script>
+const registerDiv = document.getElementById("registerDiv");
+const sosDiv = document.getElementById("sosDiv");
+const user = JSON.parse(localStorage.getItem("user"));
+
+// Auto-login if user exists
+if(user){
+  registerDiv.style.display="none";
+  sosDiv.style.display="block";
+  loadSOSPage(user);
+}
+
+// Register
+document.getElementById("registerBtn")?.addEventListener("click", ()=>{
+  const username = document.getElementById("username").value.trim();
+  const contactsText = document.getElementById("contacts").value.trim();
+  if(!username || !contactsText){ alert("Enter all details!"); return; }
+  const contacts = contactsText.split("\n").map(c=>c.trim()).filter(c=>c);
+  const userData = {username, contacts};
+  localStorage.setItem("user", JSON.stringify(userData));
+  registerDiv.style.display="none";
+  sosDiv.style.display="block";
+  loadSOSPage(userData);
+});
+
+// SOS Page
+function loadSOSPage(user){
+  document.getElementById("welcomeMsg").innerText=`Welcome, ${user.username}!`;
+  const contactsList=document.getElementById("contactsList");
+  contactsList.innerHTML="";
+  user.contacts.forEach(c=>{
+    const li=document.createElement("li");
+    li.innerText=c;
+    contactsList.appendChild(li);
+  });
+
+  document.getElementById("logoutBtn").addEventListener("click", ()=>{
+    localStorage.removeItem("user"); location.reload();
+  });
+
+  document.getElementById("sosBtn").addEventListener("click", ()=>{
+    if(navigator.geolocation){
+      navigator.geolocation.getCurrentPosition(
+        (pos)=>{
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+          const mapsLink = `https://maps.google.com/?q=${lat},${lon}`;
+          const message = `🚨 SOS! I need help. My location: ${mapsLink}`;
+
+          // Prepare SMS for multiple contacts
+          const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+          let smsLink = "sms:";
+          
+          if(user.contacts.length===1){
+            smsLink += user.contacts[0];
+          } else {
+            // iOS only supports 1 number in SMS link, Android supports multiple separated by commas
+            smsLink += isIOS ? user.contacts[0] : user.contacts.join(",");
+          }
+
+          smsLink += isIOS ? "&body=" + encodeURIComponent(message) : "?body=" + encodeURIComponent(message);
+          window.location.href = smsLink;
+
+          document.getElementById("output").innerText = "SMS ready. Tap Send in your messaging app!";
+        },
+        (err)=>{
+          switch(err.code){
+            case err.PERMISSION_DENIED:
+              document.getElementById("output").innerText="Location permission denied. Enable it in settings.";
+              break;
+            case err.POSITION_UNAVAILABLE:
+              document.getElementById("output").innerText="Location unavailable. Move to open area and try again.";
+              break;
+            case err.TIMEOUT:
+              document.getElementById("output").innerText="Location request timed out. Try again.";
+              break;
+            default:
+              document.getElementById("output").innerText="Unknown error getting location.";
+          }
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    }else{
+      document.getElementById("output").innerText="Geolocation not supported on this device.";
+    }
+  });
+}
+</script>
+</body>
+</html>
